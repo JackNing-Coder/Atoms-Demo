@@ -1,0 +1,34 @@
+# Nacos 配置（Data ID: atoms-common.yaml，Group: DEFAULT_GROUP）
+# 在 Nacos 控制台 http://<host>:8848/nacos 手动导入/发布，或通过 OpenAPI 推送。
+# 服务通过 spring.config.import=optional:nacos:atoms-common.yaml 读取；密钥可用 ${ENV_VAR:} 占位由环境变量注入。
+
+atoms:
+  llm:
+    # 阿里云百炼 OpenAI 兼容端点（Key 仅由服务端环境变量注入，不写入仓库）
+    base-url: ${LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    api-key: ${LLM_API_KEY:}
+    # 模型降级链：默认 qwen4-max，失败按序降级
+    models: qwen4-max,glm-5.4,kimi-k3.1-pro
+    connect-timeout-ms: 5000
+    request-timeout-ms: 120000
+    max-attempts-per-model: 2
+
+  deps-whitelist: vue,vue-router,pinia,axios,element-plus,echarts,dayjs
+
+  build:
+    image: atoms-builder-image:latest
+    timeout-seconds: 120
+    max-concurrency: 1
+    queue-timeout-seconds: 60
+    queue-scan-interval-ms: 15000
+
+  quota:
+    daily-limit: 30
+    ttl-days: 2
+
+  repair:
+    max-attempts: 3
+
+  artifact:
+    # 默认保留最近 5 个版本的产物，更早版本记录保留但预览不可用
+    retain-versions: 5

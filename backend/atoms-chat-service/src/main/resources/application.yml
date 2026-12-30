@@ -1,0 +1,60 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: atoms-chat-service
+  config:
+    import: optional:nacos:atoms-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/atoms?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&characterEncoding=utf8&useUnicode=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 12
+      minimum-idle: 2
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: 1
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:false}
+        server-addr: ${NACOS_ADDR:localhost:8848}
+      config:
+        enabled: ${NACOS_ENABLED:false}
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        file-extension: yaml
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+atoms:
+  builder-url: ${BUILDER_SERVICE_URL:http://localhost:8083}
+  llm:
+    base-url: ${LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    api-key: ${LLM_API_KEY:}
+    models: ${LLM_MODELS:qwen4-max,glm-5.4,kimi-k3.1-pro}
+    connect-timeout-ms: 5000
+    request-timeout-ms: 120000
+    max-attempts-per-model: 2
+  quota:
+    daily-limit: ${QUOTA_DAILY_LIMIT:30}
+    ttl-days: 2
+
+logging:
+  level:
+    com.atoms: INFO

@@ -1,0 +1,74 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: atoms-builder-service
+  config:
+    import: optional:nacos:atoms-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/atoms?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&characterEncoding=utf8&useUnicode=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 2
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: atoms-builder-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: 1
+    listener:
+      concurrency: 1
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_ENABLED:false}
+        server-addr: ${NACOS_ADDR:localhost:8848}
+      config:
+        enabled: ${NACOS_ENABLED:false}
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        file-extension: yaml
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+atoms:
+  data-root: ${ATOMS_DATA_ROOT:/data/atoms}
+  docker-proxy-url: ${DOCKER_PROXY_URL:http://docker-socket-proxy:2375}
+  build:
+    image: ${BUILD_IMAGE:atoms-builder-image:latest}
+    timeout-seconds: ${BUILD_TIMEOUT_SECONDS:120}
+    max-concurrency: 1
+    queue-timeout-seconds: 60
+    queue-scan-interval-ms: 15000
+    poll-interval-ms: 500
+  llm:
+    base-url: ${LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    api-key: ${LLM_API_KEY:}
+    models: ${LLM_MODELS:qwen4-max,glm-5.4,kimi-k3.1-pro}
+    connect-timeout-ms: 5000
+    request-timeout-ms: 120000
+    max-attempts-per-model: 2
+  repair:
+    max-attempts: ${REPAIR_MAX_ATTEMPTS:3}
+
+logging:
+  level:
+    com.atoms: INFO
