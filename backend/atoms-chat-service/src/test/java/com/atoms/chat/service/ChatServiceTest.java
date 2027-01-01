@@ -84,7 +84,7 @@ class ChatServiceTest {
 
     private static Project project(String id, String anonId) {
         LocalDateTime now = LocalDateTime.now();
-        return new Project(id, anonId, "测试项目", Project.STATUS_DRAFT, null, null, null, now, now);
+        return new Project(id, anonId, "测试项目", "VUE", Project.STATUS_DRAFT, null, null, null, now, now);
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.atoms.common.repo.ProjectRepo;
 import com.atoms.common.repo.VersionRepo;
 import com.atoms.common.tree.FileEntry;
 import com.atoms.common.tree.FileTreeCodec;
+import com.atoms.common.tree.Framework;
 import com.atoms.common.tree.TreeMerge;
 import com.atoms.common.util.FsUtil;
 import com.atoms.common.util.IdGen;
@@ -107,13 +108,16 @@ public class BuildOrchestrator {
             }
             messageRepo.markBuildingByBuildJob(buildJobId);
 
-            List<FileEntry> merged = TreeMerge.mergeForBuild(FileTreeCodec.fromJson(job.candidateTree()));
+            Framework framework = projectRepo.findById(job.projectId())
+                    .map(p -> Framework.fromStored(p.framework()))
+                    .orElse(Framework.VUE);
+            List<FileEntry> merged = TreeMerge.mergeForBuild(framework, FileTreeCodec.fromJson(job.candidateTree()));
             workDir = prepareWorkDir(buildJobId);
             writeTree(workDir, merged);
 
             SandboxClient.SandboxResult result;
             try {
-                result = sandboxClient.runBuild(buildJobId, workDir);
+                result = sandboxClient.runBuild(buildJobId, workDir, framework);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 failIfNotFinished(job, "构建执行被中断", "interrupted");
@@ -245,7 +249,7 @@ public class BuildOrchestrator {
      * 从日志中提取可读的失败摘要：跳过栈帧与源码片段，优先取 error 提示行并附带下一行关键信息，
      * 避免取到末尾无意义的控制残留或堆栈行。
      */
-    private static String summarizeFailure(int exitCode, String logs) {
+    static String summarizeFailure(int exitCode, String logs) {
         String window = tailOf(logs == null ? "" : logs, 4000).trim();
         if (window.isEmpty()) {
             return "构建失败（退出码 " + exitCode + "）";
@@ -290,7 +294,7 @@ public class BuildOrchestrator {
     }
 
     private static final java.util.regex.Pattern ERROR_PRIORITY = java.util.regex.Pattern.compile(
-            "(?i)(error during build|error:|syntaxerror|syntax error|not found|cannot find|failed to|invalid expression|\\[vite:)");
+            "(?i)(error during build|error:|syntaxerror|syntax error|not found|cannot find|failed to|invalid expression|\\[vite:|transform failed|plugin:vite:|cannot find module)");
     private static final java.util.regex.Pattern ERROR_FALLBACK = java.util.regex.Pattern.compile(
             "(?i)(error|failed|cannot|invalid)");
 

@@ -13,7 +13,13 @@ atoms:
     request-timeout-ms: 120000
     max-attempts-per-model: 2
 
-  deps-whitelist: vue,vue-router,pinia,axios,element-plus,echarts,dayjs
+  # 生成框架配置：默认框架与启用列表（框架能力/模板/依赖白名单唯一事实源为 atoms-common 的 Framework 枚举）
+  default-framework: ${ATOMS_DEFAULT_FRAMEWORK:REACT}
+  frameworks:
+    enabled: REACT,VUE
+
+  # 说明性字段，实际白名单以 Framework 枚举为准（两个框架依赖合集）
+  deps-whitelist: vue,vue-router,pinia,axios,element-plus,echarts,dayjs,react,react-dom,react-router-dom,antd,@ant-design/icons
 
   build:
     image: atoms-builder-image:latest

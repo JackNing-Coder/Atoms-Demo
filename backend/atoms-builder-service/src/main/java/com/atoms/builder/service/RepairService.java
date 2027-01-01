@@ -16,6 +16,7 @@ import com.atoms.common.repo.RepairAttemptRepo;
 import com.atoms.common.tree.FileEntry;
 import com.atoms.common.tree.FileTreeCodec;
 import com.atoms.common.tree.FileTreeValidator;
+import com.atoms.common.tree.Framework;
 import com.atoms.common.tree.PatchApplier;
 import com.atoms.common.tree.TreeMerge;
 import com.atoms.common.util.IdGen;
@@ -127,16 +128,19 @@ public class RepairService {
                     RepairAttempt.IN_PROGRESS, null, now));
 
             List<FileEntry> currentTree = projectFileRepo.loadTree(job.projectId());
+            Framework framework = projectRepo.findById(job.projectId())
+                    .map(p -> Framework.fromStored(p.framework()))
+                    .orElse(Framework.VUE);
             String logTail = tailOf(job.logText(), LOG_TAIL_CHARS);
-            List<com.atoms.common.llm.LlmMessage> prompt = PromptTemplates.repair(currentTree, logTail);
+            List<com.atoms.common.llm.LlmMessage> prompt = PromptTemplates.repair(framework, currentTree, logTail);
 
             ModelFallbackRunner.Result<RepairOutcome> result;
             try {
                 result = fallbackRunner.run(models, maxAttemptsPerModel, (model, attempt) -> {
                     String raw = llmClient.complete(model, prompt, true);
-                    FileTreeValidator.PatchPlan plan = FileTreeValidator.parsePatch(raw);
-                    List<FileEntry> applied = PatchApplier.apply(currentTree, plan.ops());
-                    List<FileEntry> merged = TreeMerge.mergeForBuild(applied);
+                    FileTreeValidator.PatchPlan plan = FileTreeValidator.parsePatch(framework, raw);
+                    List<FileEntry> applied = PatchApplier.apply(currentTree, plan.ops(), framework);
+                    List<FileEntry> merged = TreeMerge.mergeForBuild(framework, applied);
                     return new RepairOutcome(merged, plan.summary(), model);
                 });
             } catch (Exception e) {

@@ -7,6 +7,7 @@ import com.atoms.common.llm.LlmMessage;
 import com.atoms.common.llm.ModelFallbackRunner;
 import com.atoms.common.model.BuildJob;
 import com.atoms.common.model.Message;
+import com.atoms.common.model.Project;
 import com.atoms.common.model.RepairAttempt;
 import com.atoms.common.repo.BuildJobRepo;
 import com.atoms.common.repo.MessageRepo;
@@ -27,6 +28,7 @@ import org.springframework.data.redis.core.ValueOperations;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -89,6 +91,12 @@ class RepairServiceTest {
                 logText, null, BuildJob.SOURCE_GEN, now, now, now);
     }
 
+    private static Project project(String framework) {
+        LocalDateTime now = LocalDateTime.now();
+        return new Project("p1", "anon-1", "测试项目", framework, Project.STATUS_DRAFT,
+                null, null, null, now, now);
+    }
+
     @Test
     void successAppliesPatchAndCreatesRepairBuildJob() {
         BuildJob failed = job("job-1", BuildJob.FAILED, "error: failed to resolve import './Missing.vue'");
@@ -101,6 +109,7 @@ class RepairServiceTest {
                     return true;
                 });
         when(valueOps.get("atoms:repair:lock:job-1")).thenAnswer(inv -> lockVal.get());
+        when(projectRepo.findById("p1")).thenReturn(Optional.of(project("VUE")));
         when(projectFileRepo.loadTree("p1"))
                 .thenReturn(List.of(new FileEntry("src/App.vue", "<template><div>旧</div></template>")));
         String llmJson = "{\"ops\":[{\"op\":\"update\",\"path\":\"src/App.vue\","
@@ -166,6 +175,7 @@ class RepairServiceTest {
         when(valueOps.setIfAbsent(eq("atoms:repair:lock:job-2"), anyString(), any(Duration.class)))
                 .thenReturn(true);
         when(valueOps.get(anyString())).thenReturn("stale-other-value");
+        when(projectRepo.findById("p1")).thenReturn(Optional.of(project("VUE")));
         when(projectFileRepo.loadTree("p1"))
                 .thenReturn(List.of(new FileEntry("src/App.vue", "<template><div/></template>")));
         when(llmClient.complete(anyString(), anyList(), anyBoolean()))
@@ -185,6 +195,50 @@ class RepairServiceTest {
         // 已尝试释放锁，但值不匹配时不删除他人锁
         verify(valueOps).get("atoms:repair:lock:job-2");
         verify(redis, never()).delete(anyString());
+    }
+
+    @Test
+    void reactProjectRepairUsesReactPromptAndRules() {
+        BuildJob failed = job("job-6", BuildJob.FAILED,
+                "[vite:esbuild] Transform failed with 1 error: Expected '>'");
+        when(buildJobService.requireOwnedJob("job-6", "anon-1")).thenReturn(failed);
+        when(repairAttemptRepo.countByBuildJobId("job-6")).thenReturn(0);
+        AtomicReference<String> lockVal = new AtomicReference<>();
+        when(valueOps.setIfAbsent(eq("atoms:repair:lock:job-6"), anyString(), any(Duration.class)))
+                .thenAnswer(inv -> {
+                    lockVal.set(inv.getArgument(1));
+                    return true;
+                });
+        when(valueOps.get("atoms:repair:lock:job-6")).thenAnswer(inv -> lockVal.get());
+        when(projectRepo.findById("p1")).thenReturn(Optional.of(project("REACT")));
+        when(projectFileRepo.loadTree("p1"))
+                .thenReturn(List.of(new FileEntry("src/App.jsx", "export default function App() { return <div>旧</div> }")));
+        String llmJson = "{\"ops\":[{\"op\":\"update\",\"path\":\"src/App.jsx\","
+                + "\"content\":\"export default function App() { return <div>新</div> }\"}],\"summary\":\"修复 JSX\"}";
+        when(llmClient.complete(eq("qwen4-max"), anyList(), eq(true))).thenReturn(llmJson);
+
+        RepairService.RepairView view = repairService.repair("job-6", "anon-1");
+
+        assertFalse(view.ignored());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LlmMessage>> promptCaptor = ArgumentCaptor.forClass(List.class);
+        verify(llmClient).complete(eq("qwen4-max"), promptCaptor.capture(), eq(true));
+        String systemPrompt = promptCaptor.getValue().stream()
+                .filter(m -> "system".equals(m.role()))
+                .map(LlmMessage::content)
+                .findFirst().orElse("");
+        assertTrue(systemPrompt.contains("antd"), "REACT 修复提示词应含 antd 规则");
+        assertFalse(systemPrompt.contains("App.vue"), "REACT 修复提示词不应含 App.vue");
+        assertTrue(systemPrompt.contains("src/App.jsx"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<FileEntry>> treeCaptor = ArgumentCaptor.forClass(List.class);
+        verify(projectFileRepo).replaceAll(eq("p1"), treeCaptor.capture());
+        List<FileEntry> merged = treeCaptor.getValue();
+        assertTrue(merged.stream().anyMatch(f -> "src/App.jsx".equals(f.path()) && f.content().contains("新")));
+        assertTrue(merged.stream().anyMatch(f -> "package.json".equals(f.path())
+                && f.content().contains("\"antd\"")));
+        assertTrue(merged.stream().noneMatch(f -> f.path().endsWith(".vue")));
     }
 
     @Test

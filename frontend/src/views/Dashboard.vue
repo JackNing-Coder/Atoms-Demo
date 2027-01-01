@@ -25,7 +25,7 @@
         <div class="db-empty-icon">✦</div>
         <div class="db-empty-title">还没有项目</div>
         <p class="db-empty-desc">
-          创建一个项目，用一句话描述你想做的应用，系统会生成 Vue3 代码并在服务端沙箱构建后直接预览，还支持追问修改、版本回滚、AI 修复、发布与导出源码。
+          创建一个项目，用一句话描述你想做的应用，系统会生成 React 代码并在服务端沙箱构建后直接预览，还支持追问修改、版本回滚、AI 修复、发布与导出源码。
         </p>
         <button class="btn btn-primary" type="button" @click="openCreate">创建第一个项目</button>
       </div>
@@ -76,6 +76,9 @@
           @keyup.enter="submitDialog"
         />
         <div v-if="dialog.error" class="err-text db-dialog-err">{{ dialog.error }}</div>
+        <div v-if="dialog.mode === 'create' && debugFramework" class="muted db-dialog-hint">
+          调试框架：{{ debugFramework }}
+        </div>
         <div class="modal-actions">
           <button class="btn btn-ghost btn-sm" type="button" :disabled="dialog.busy" @click="closeDialog">取消</button>
           <button class="btn btn-primary btn-sm" type="button" :disabled="dialog.busy" @click="submitDialog">
@@ -94,7 +97,7 @@
 
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   createProject,
   deleteProject,
@@ -108,6 +111,16 @@ import {
 } from '../utils/format'
 
 const router = useRouter()
+const route = useRoute()
+
+// 隐藏调试入口：仅当 query 中 framework 为合法值（REACT/VUE）时带入创建请求，非法值忽略
+function resolveDebugFramework() {
+  const raw = route.query?.framework
+  const value = (Array.isArray(raw) ? raw[0] : raw)
+  const normalized = typeof value === 'string' ? value.trim().toUpperCase() : ''
+  return normalized === 'REACT' || normalized === 'VUE' ? normalized : ''
+}
+const debugFramework = resolveDebugFramework()
 
 const projects = ref([])
 const loading = ref(true)
@@ -209,7 +222,7 @@ async function submitDialog() {
   dialog.error = ''
   try {
     if (dialog.mode === 'create') {
-      await createProject(name || undefined)
+      await createProject(name || undefined, debugFramework || undefined)
       dialog.open = false
       showToast('项目已创建')
     } else {
@@ -449,6 +462,11 @@ onBeforeUnmount(() => {
 .db-dialog-err {
   margin-top: 8px;
   font-size: 12.5px;
+}
+
+.db-dialog-hint {
+  margin-top: 8px;
+  font-size: 12px;
 }
 
 .db-toast {

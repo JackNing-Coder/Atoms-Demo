@@ -21,6 +21,7 @@ import com.atoms.common.repo.VersionRepo;
 import com.atoms.common.tree.FileEntry;
 import com.atoms.common.tree.FileTreeCodec;
 import com.atoms.common.tree.FileTreeValidator;
+import com.atoms.common.tree.Framework;
 import com.atoms.common.tree.PatchApplier;
 import com.atoms.common.tree.TreeMerge;
 import com.atoms.common.util.IdGen;
@@ -206,10 +207,11 @@ public class ChatService {
                                String userRequest,
                                String lockValue) {
         String projectId = project.id();
+        Framework framework = Framework.fromStored(project.framework());
         try {
             List<LlmMessage> prompt = firstRound
-                    ? PromptTemplates.generateFiles(currentTree, history, userRequest)
-                    : PromptTemplates.generatePatch(currentTree, history, userRequest);
+                    ? PromptTemplates.generateFiles(framework, currentTree, history, userRequest)
+                    : PromptTemplates.generatePatch(framework, currentTree, history, userRequest);
 
             ModelFallbackRunner.Result<GenerationOutcome> result = fallbackRunner.run(
                     models, maxAttemptsPerModel, (model, attempt) -> {
@@ -222,13 +224,13 @@ public class ChatService {
                                 sendEvent(emitter, "message.delta",
                                         payload("messageId", assistantMsgId, "delta", delta)));
                         if (firstRound) {
-                            FileTreeValidator.GenerationPlan plan = FileTreeValidator.parseGeneration(raw);
-                            List<FileEntry> merged = TreeMerge.mergeForBuild(plan.files());
+                            FileTreeValidator.GenerationPlan plan = FileTreeValidator.parseGeneration(framework, raw);
+                            List<FileEntry> merged = TreeMerge.mergeForBuild(framework, plan.files());
                             return new GenerationOutcome(merged, plan.summary(), model);
                         }
-                        FileTreeValidator.PatchPlan plan = FileTreeValidator.parsePatch(raw);
-                        List<FileEntry> applied = PatchApplier.apply(currentTree, plan.ops());
-                        List<FileEntry> merged = TreeMerge.mergeForBuild(applied);
+                        FileTreeValidator.PatchPlan plan = FileTreeValidator.parsePatch(framework, raw);
+                        List<FileEntry> applied = PatchApplier.apply(currentTree, plan.ops(), framework);
+                        List<FileEntry> merged = TreeMerge.mergeForBuild(framework, applied);
                         return new GenerationOutcome(merged, plan.summary(), model);
                     });
 

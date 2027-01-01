@@ -12,7 +12,7 @@ public final class PatchApplier {
     private PatchApplier() {
     }
 
-    public static List<FileEntry> apply(List<FileEntry> current, List<PatchOp> ops) {
+    public static List<FileEntry> apply(List<FileEntry> current, List<PatchOp> ops, Framework framework) {
         Map<String, String> tree = new LinkedHashMap<>();
         for (FileEntry file : current) {
             tree.put(file.path(), file.content());
@@ -44,7 +44,7 @@ public final class PatchApplier {
             }
         }
         try {
-            FileTreeValidator.validateTree(tree);
+            FileTreeValidator.validateTree(framework, tree);
         } catch (OutputValidationException e) {
             throw new PatchApplyException("补丁应用后的文件树不合法: " + e.getMessage());
         }

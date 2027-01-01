@@ -6,17 +6,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
- * 结构化输出协议校验器。
+ * 结构化输出协议校验器（允许扩展名与依赖白名单由所属框架决定）。
  * <p>
- * 首轮输出：{"files":[{"path":"src/App.vue","content":"..."}],"deps":["vue"],"summary":"..."}
- * 追问输出：{"ops":[{"op":"update","path":"src/App.vue","content":"..."}],"summary":"..."}
+ * 首轮输出：{"files":[{"path":"src/App.jsx","content":"..."}],"deps":["react"],"summary":"..."}
+ * 追问输出：{"ops":[{"op":"update","path":"src/App.jsx","content":"..."}],"summary":"..."}
  */
 public final class FileTreeValidator {
 
@@ -24,12 +24,6 @@ public final class FileTreeValidator {
     public static final int MAX_FILE_BYTES = 128 * 1024;
     public static final int MAX_PATH_LENGTH = 300;
     public static final int MAX_SUMMARY_LENGTH = 2000;
-
-    public static final Set<String> ALLOWED_DEPS = Set.of(
-            "vue", "vue-router", "pinia", "axios", "element-plus", "echarts", "dayjs");
-
-    public static final Set<String> ALLOWED_EXTENSIONS = Set.of(
-            ".vue", ".js", ".css", ".html", ".json", ".svg");
 
     private static final Set<String> FORBIDDEN_SEGMENTS = Set.of(
             "node_modules", "dist", ".git", "..", ".");
@@ -43,7 +37,8 @@ public final class FileTreeValidator {
     public record PatchPlan(List<PatchOp> ops, String summary) {
     }
 
-    public static GenerationPlan parseGeneration(String raw) {
+    public static GenerationPlan parseGeneration(Framework framework, String raw) {
+        Objects.requireNonNull(framework, "framework");
         JsonNode root = parseObject(raw, "首轮输出");
         JsonNode filesNode = root.get("files");
         if (filesNode == null || !filesNode.isArray() || filesNode.isEmpty()) {
@@ -58,7 +53,7 @@ public final class FileTreeValidator {
             if (!item.isObject()) {
                 throw new OutputValidationException("files 元素必须为对象");
             }
-            String path = validatePath(textOf(item, "path"));
+            String path = validatePath(framework, textOf(item, "path"));
             if (!seen.add(path)) {
                 throw new OutputValidationException("文件路径重复: " + path);
             }
@@ -77,7 +72,7 @@ public final class FileTreeValidator {
                     throw new OutputValidationException("deps 元素必须为字符串");
                 }
                 String name = dep.asText().trim();
-                if (!ALLOWED_DEPS.contains(name)) {
+                if (!framework.allowedDeps().contains(name)) {
                     throw new OutputValidationException("依赖不在白名单内: " + name);
                 }
                 if (!deps.contains(name)) {
@@ -89,7 +84,8 @@ public final class FileTreeValidator {
         return new GenerationPlan(List.copyOf(files), List.copyOf(deps), summary);
     }
 
-    public static PatchPlan parsePatch(String raw) {
+    public static PatchPlan parsePatch(Framework framework, String raw) {
+        Objects.requireNonNull(framework, "framework");
         JsonNode root = parseObject(raw, "补丁输出");
         JsonNode opsNode = root.get("ops");
         if (opsNode == null || !opsNode.isArray() || opsNode.isEmpty()) {
@@ -107,7 +103,7 @@ public final class FileTreeValidator {
             if (!Set.of(PatchOp.CREATE, PatchOp.UPDATE, PatchOp.DELETE).contains(op)) {
                 throw new OutputValidationException("不支持的补丁操作: " + op);
             }
-            String path = validatePath(textOf(item, "path"));
+            String path = validatePath(framework, textOf(item, "path"));
             String content = null;
             if (!PatchOp.DELETE.equals(op)) {
                 content = textOf(item, "content");
@@ -121,7 +117,8 @@ public final class FileTreeValidator {
     /**
      * 校验路径安全：禁止绝对路径、盘符路径、反斜杠、路径穿越与受限目录，并限制扩展名。
      */
-    public static String validatePath(String rawPath) {
+    public static String validatePath(Framework framework, String rawPath) {
+        Objects.requireNonNull(framework, "framework");
         if (rawPath == null || rawPath.isBlank()) {
             throw new OutputValidationException("文件路径不能为空");
         }
@@ -142,7 +139,7 @@ public final class FileTreeValidator {
         String lower = path.toLowerCase(Locale.ROOT);
         int dot = lower.lastIndexOf('.');
         String ext = dot < 0 ? "" : lower.substring(dot);
-        if (!ALLOWED_EXTENSIONS.contains(ext)) {
+        if (!framework.allowedExtensions().contains(ext)) {
             throw new OutputValidationException("不支持的文件类型: " + abbreviate(path));
         }
         return path;
@@ -160,18 +157,15 @@ public final class FileTreeValidator {
     /**
      * 校验整棵文件树（补丁应用后调用）。
      */
-    public static void validateTree(Map<String, String> tree) {
+    public static void validateTree(Framework framework, Map<String, String> tree) {
+        Objects.requireNonNull(framework, "framework");
         if (tree.size() > MAX_FILES) {
             throw new OutputValidationException("文件数量超过上限 " + MAX_FILES);
         }
         for (Map.Entry<String, String> e : tree.entrySet()) {
-            validatePath(e.getKey());
+            validatePath(framework, e.getKey());
             validateContentSize(e.getKey(), e.getValue());
         }
-    }
-
-    public static Set<String> whitelistDeps() {
-        return new LinkedHashSet<>(ALLOWED_DEPS);
     }
 
     private static JsonNode parseObject(String raw, String label) {

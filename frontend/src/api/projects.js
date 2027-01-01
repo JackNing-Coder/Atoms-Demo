@@ -5,8 +5,11 @@ export function listProjects() {
   return http.get('/api/projects')
 }
 
-export function createProject(name) {
-  return http.post('/api/projects', name ? { name } : {})
+export function createProject(name, framework) {
+  const payload = {}
+  if (name) payload.name = name
+  if (framework) payload.framework = framework
+  return http.post('/api/projects', payload)
 }
 
 export function getProject(projectId) {

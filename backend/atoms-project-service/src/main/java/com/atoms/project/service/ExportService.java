@@ -6,6 +6,7 @@ import com.atoms.common.model.Project;
 import com.atoms.common.repo.VersionRepo;
 import com.atoms.common.tree.FileEntry;
 import com.atoms.common.tree.FileTreeCodec;
+import com.atoms.common.tree.Framework;
 import com.atoms.common.tree.TreeMerge;
 import com.atoms.common.util.FsUtil;
 import org.springframework.stereotype.Service;
@@ -44,7 +45,8 @@ public class ExportService {
             version = versionRepo.listByProjectDesc(projectId).stream().findFirst()
                     .orElseThrow(() -> BizException.badRequest("NO_VERSION", "项目尚无成功构建的版本，请先完成一次成功构建"));
         }
-        List<FileEntry> files = TreeMerge.mergeForBuild(FileTreeCodec.fromJson(version.fileSnapshot()));
+        List<FileEntry> files = TreeMerge.mergeForBuild(
+                Framework.fromStored(project.framework()), FileTreeCodec.fromJson(version.fileSnapshot()));
         byte[] zip = buildZip(files);
         String baseName = FsUtil.sanitizeFileName(project.name(), "project");
         String fileName = baseName + "-v" + version.seq() + ".zip";

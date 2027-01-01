@@ -5,12 +5,14 @@ import com.atoms.common.client.BuilderInternalClient;
 import com.atoms.common.model.AppVersion;
 import com.atoms.common.model.BuildJob;
 import com.atoms.common.model.Message;
+import com.atoms.common.model.Project;
 import com.atoms.common.repo.MessageRepo;
 import com.atoms.common.repo.ProjectFileRepo;
 import com.atoms.common.repo.ProjectRepo;
 import com.atoms.common.repo.VersionRepo;
 import com.atoms.common.tree.FileEntry;
 import com.atoms.common.tree.FileTreeCodec;
+import com.atoms.common.tree.Framework;
 import com.atoms.common.tree.TreeMerge;
 import com.atoms.common.util.IdGen;
 import org.springframework.beans.factory.annotation.Value;
@@ -74,10 +76,11 @@ public class VersionService {
     }
 
     public List<ProjectService.FileView> versionFiles(String projectId, String versionId, String anonId) {
-        projectService.requireOwned(projectId, anonId);
+        Project project = projectService.requireOwned(projectId, anonId);
         AppVersion v = versionRepo.findByIdAndProject(versionId, projectId)
                 .orElseThrow(() -> BizException.notFound("VERSION_NOT_FOUND", "版本不存在"));
-        List<FileEntry> files = TreeMerge.mergeForBuild(FileTreeCodec.fromJson(v.fileSnapshot()));
+        List<FileEntry> files = TreeMerge.mergeForBuild(
+                Framework.fromStored(project.framework()), FileTreeCodec.fromJson(v.fileSnapshot()));
         List<ProjectService.FileView> views = new ArrayList<>(files.size());
         for (FileEntry f : files) {
             views.add(new ProjectService.FileView(f.path(), f.content()));
@@ -90,10 +93,11 @@ public class VersionService {
      * 构建失败不改当前版本指针（由 builder 的构建完成逻辑保证）。
      */
     public Map<String, Object> rollback(String projectId, String versionId, String anonId) {
-        projectService.requireOwned(projectId, anonId);
+        Project project = projectService.requireOwned(projectId, anonId);
         AppVersion target = versionRepo.findByIdAndProject(versionId, projectId)
                 .orElseThrow(() -> BizException.notFound("VERSION_NOT_FOUND", "版本不存在"));
-        List<FileEntry> snapshot = TreeMerge.mergeForBuild(FileTreeCodec.fromJson(target.fileSnapshot()));
+        List<FileEntry> snapshot = TreeMerge.mergeForBuild(
+                Framework.fromStored(project.framework()), FileTreeCodec.fromJson(target.fileSnapshot()));
         projectFileRepo.replaceAll(projectId, snapshot);
 
         String messageId = IdGen.uuid();

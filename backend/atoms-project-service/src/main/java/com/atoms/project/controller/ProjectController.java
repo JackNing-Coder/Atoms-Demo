@@ -26,7 +26,7 @@ public class ProjectController {
         this.projectService = projectService;
     }
 
-    public record CreateProjectRequest(String name) {
+    public record CreateProjectRequest(String name, String framework) {
     }
 
     public record RenameProjectRequest(String name) {
@@ -37,7 +37,9 @@ public class ProjectController {
             @RequestHeader(value = AuthHeaders.ANON_ID, required = false) String anonId,
             @RequestBody(required = false) CreateProjectRequest body) {
         String owner = AuthHeaders.requireAnonId(anonId);
-        return ApiResponse.ok(projectService.create(owner, body == null ? null : body.name()));
+        return ApiResponse.ok(projectService.create(owner,
+                body == null ? null : body.name(),
+                body == null ? null : body.framework()));
     }
 
     @GetMapping

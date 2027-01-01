@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS project (
   id VARCHAR(32) NOT NULL,
   anon_id VARCHAR(64) NOT NULL,
   name VARCHAR(120) NOT NULL,
+  framework VARCHAR(16) NOT NULL DEFAULT 'VUE' COMMENT 'VUE/REACT；存量行为 VUE，新建由服务端按 atoms.default-framework 显式写入',
   status VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/READY',
   current_version_id VARCHAR(32) NULL,
   preview_version_id VARCHAR(32) NULL,

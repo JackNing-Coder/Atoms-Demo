@@ -19,7 +19,7 @@
 
 - **匿名身份**：首次访问自动签发匿名 Token（`localStorage.atomsAnonToken`），网关统一校验并注入真实 `X-Anon-Id`，资源归属不匹配统一 404。
 - **对话式代码生成**：`POST /api/chat/messages` 以 SSE 流式返回（`message.delta` / `message.status` / `build.status` / `version.created` / `error`），模型输出结构化文件树 JSON（首轮全量生成、追问为 `create/update/delete` 增量补丁）。
-- **服务端真实构建与预览**：固定 Vue3 + Vite 模板，构建任务经 Kafka 投递、由一次性 Docker 沙箱（无网络、非 root、只读根文件系统、512m/1c/256 pids）执行 `vite build`，产物托管在 `18081/preview/{projectId}/{versionId}/`。
+- **服务端真实构建与预览**：默认 React 18 + Vite + antd 模板（Vue3 模板保留但默认隐藏），构建任务经 Kafka 投递、由一次性 Docker 沙箱（无网络、非 root、只读根文件系统、1G/1c/256 pids）执行 `vite build`，产物托管在 `18081/preview/{projectId}/{versionId}/`。
 - **项目工作台**：三栏布局（对话流 / 预览 iframe / 代码 Monaco / 构建日志），版本列表可切换预览。
 - **版本管理**：每次成功构建生成不可变快照版本；支持点击版本卡切换预览、回滚到任意历史版本并重建；旧产物默认保留最近 5 个版本。
 - **成本与滥用保护**：每日生成配额（默认 30 次/日，超限 429 `QUOTA_EXCEEDED`）、同项目生成互斥（409 `GENERATION_IN_PROGRESS`）、网关两层限流（匿名 5 次/分 + 来源 IP 30 次/分）。
@@ -34,7 +34,7 @@
 
 ### 明确不做（范围外）
 
-注册登录 / 协作权限 / Discover 广场 / Connectors / 计费套餐 / 多语言多框架模板 / 每项目独立常驻后端进程（B2）/ HTTPS 域名备案 / K8s 与 Rancher 实际部署。详见 `doc/当前完成程度.md`。
+注册登录 / 协作权限 / Discover 广场 / Connectors / 计费套餐 / 控制台可视化框架选择器（默认 React 18 + antd，Vue3 仅保留隐藏调试入口）/ 每项目独立常驻后端进程（B2）/ HTTPS 域名备案 / K8s 与 Rancher 实际部署。详见 `doc/当前完成程度.md`。
 
 ---
 
@@ -65,9 +65,10 @@ Gateway :8080（Spring Cloud Gateway）
 | 层 | 技术 |
 |---|---|
 | 后端 | Java 17、Spring Boot 3.2.5、Spring Cloud 2023.0.1、Spring Cloud Alibaba 2023.0.1.0（Nacos + Sentinel）、Spring Cloud Gateway、JdbcTemplate（MyBatis 风格仓库） |
-| 前端 | Vue 3 `<script setup>`、Vite 5、Vue Router 4、Pinia、axios、Monaco Editor |
+| 控制台前端 | Vue 3 `<script setup>`、Vite 5、Vue Router 4、Pinia、axios、Monaco Editor |
+| 生成应用模板 | 默认 React 18 + Vite 5 + antd v5 + @ant-design/icons；Vue 3 + Vite 5 + Element Plus 保留并隐藏 |
 | 中间件 | MySQL 8.0（9 张表）、Redis 7（缓存/限流/配额/锁）、Kafka 3.8 KRaft（3 个 topic）、Nacos 2.3（注册与配置中心） |
-| 构建沙箱 | Docker + `docker-socket-proxy`，镜像 `atoms-builder-image`（node:20-alpine + 白名单依赖预烘焙，离线构建） |
+| 构建沙箱 | Docker + `docker-socket-proxy`，镜像 `atoms-builder-image`（node:20-alpine + 双框架白名单依赖预烘焙 `node_modules-vue`/`node_modules-react`，离线构建） |
 | 部署 | 单机 Docker Compose（10 容器），阿里云 ECS 4C8G / 40GB，HTTP 直连 IP |
 | LLM | 阿里云百炼 OpenAI 兼容端点（`/chat/completions`，流式 + `response_format=json_object`） |
 
@@ -102,12 +103,12 @@ Atoms-Demo/
 │   │       │   ├── model/            # Project/ProjectFile/Message/BuildJob/AppVersion/Publish/RepairAttempt
 │   │       │   ├── prompt/           # PromptTemplates（首轮生成 / 追问补丁 / AI 修复 提示词与上下文拼装）
 │   │       │   ├── repo/             # 基于 JdbcTemplate 的仓库层（9 个 Repo + DbTime）
-│   │       │   ├── tree/             # FileTreeValidator 路径安全与大小校验、PatchApplier 原子补丁、
-│   │       │   │                     # TreeMerge 构建前保护模板文件、TemplateFiles、FileTreeCodec
+│   │       │   ├── tree/             # Framework（VUE/REACT 唯一事实源）、FileTreeValidator 路径安全与大小校验、
+│   │       │   │                     # PatchApplier 原子补丁、TreeMerge 构建前保护模板文件、TemplateFiles、FileTreeCodec
 │   │       │   └── util/             # FsUtil、IdGen
-│   │       └── resources/template/   # 初始模板文件（index.html、package.json、vite.config.js、src/*）
-│   │   └── src/test/                 # 21 个单测：ModelFallbackRunnerTest / FileTreeValidatorTest /
-│   │                                 # PatchApplierTest / TreeMergeTest
+│   │       └── resources/template/   # 初始模板文件：template/vue/** 与 template/react/**（各 6 个文件）
+│   │   └── src/test/                 # 38 个单测：ModelFallbackRunnerTest / FileTreeValidatorTest / PatchApplierTest /
+│   │                                 # TreeMergeTest / PromptTemplatesTest / FrameworkTest / TemplateDriftTest
 │   ├── atoms-gateway/                # :8080 统一入口
 │   │   └── src/main/java/com/atoms/gateway/
 │   │       ├── filter/AnonAuthFilter.java        # Token 校验、覆写 X-Anon-Id、屏蔽内部接口、限流
@@ -120,7 +121,8 @@ Atoms-Demo/
 │   │       ├── service/              # AnonymousService、ProjectService、VersionService、PublishService、ExportService
 │   │       ├── messaging/            # KafkaTopicConfig、UsageEventConsumer（消费 atoms.usage.event）
 │   │       ├── job/ArtifactCleanupJob.java       # 每小时清理每项目保留最近 5 个版本的 preview 产物
-│   │       └── config/ProjectConfig.java
+│   │       ├── config/ProjectConfig.java
+│   │       └── src/test/             # 9 个单测：ProjectServiceTest / ExportServiceTest
 │   ├── atoms-chat-service/           # :8082 SSE 对话生成主链路
 │   │   └── src/main/java/com/atoms/chat/
 │   │       ├── controller/           # ChatController（返回 SseEmitter）、MessageController（对话历史）
@@ -135,10 +137,10 @@ Atoms-Demo/
 │   │       ├── job/BuildCompensationScanner.java # 补偿扫描：重投 QUEUED / 清理长时间 BUILDING
 │   │       ├── controller/           # BuildJobController（状态/日志/重试/修复）、InternalBuildController（创建任务）
 │   │       ├── config/BuilderConfig.java
-│   │       └── src/test/             # 6 个单测：RepairServiceTest
+│   │       └── src/test/             # 13 个单测：RepairServiceTest / BuildOrchestratorTest / SandboxClientTest
 │   └── (各模块 src/main/resources/application.yml：端口、数据源、Redis、Kafka、Nacos 兜底配置)
 │
-├── frontend/                         # 控制台前端（Vue3 + Vite）
+├── frontend/                         # 控制台前端（Vue3 + Vite，与生成应用框架无关）
 │   ├── package.json                  # scripts：dev / build / preview
 │   ├── vite.config.js                # 开发代理 /api → localhost:8080；Monaco 独立分包；emptyOutDir
 │   ├── index.html
@@ -160,13 +162,16 @@ Atoms-Demo/
 │   ├── docker-compose.yml            # 10 服务：mysql/redis/kafka/nacos/docker-socket-proxy/gateway/
 │   │                                 # project/chat/builder/nginx（mem_limit + 日志轮转）
 │   ├── .env.example                  # 环境变量模板（复制为 .env 使用，.env 已 gitignore）
-│   ├── mysql/init.sql                # 建库 atoms 与 9 张表（IF NOT EXISTS，可重复执行）
-│   ├── nacos/atoms-common.yaml       # 共享配置：LLM、依赖白名单、超时、配额、修复上限、产物保留数
+│   ├── mysql/init.sql                # 建库 atoms 与 9 张表（IF NOT EXISTS，可重复执行；project 含 framework 列）
+│   ├── mysql/migrations/             # 存量库迁移脚本：20261231_add_project_framework.sql
+│   ├── nacos/atoms-common.yaml       # 共享配置：LLM、默认/启用框架、依赖白名单（说明性）、超时、配额、修复上限、产物保留数
 │   └── nginx/nginx.conf              # 80 控制台+API 反代（SSE 关缓冲）；18081 只读静态托管
 │
 ├── sandbox/
-│   ├── Dockerfile                    # atoms-builder-image：node:20-alpine + 白名单依赖预烘焙
-│   └── template-vue-vite/            # 固定 Vue3+Vite 模板工程（6 个文件）
+│   ├── Dockerfile                    # atoms-builder-image：node:20-alpine + 双框架白名单依赖预烘焙
+│   │                                 # （/opt/atoms/node_modules-vue 与 node_modules-react 物理隔离）
+│   ├── template-react-vite/          # 默认 React 18 + Vite + antd 模板工程（6 个文件）
+│   └── template-vue-vite/            # Vue3 + Vite + Element Plus 模板工程（6 个文件，隐藏保留）
 │
 ├── doc/                              # 交付文档（需求 / 实现思路 / 完成程度 / 部署运行 / 后续扩展）
 ├── openspec/                         # OpenSpec 规格与变更（proposal / design / tasks / 8 个 spec）
@@ -213,7 +218,7 @@ Atoms-Demo/
           → SSE 推送 build.status；轮询 build_job（最长 240s）
   ◄─ builder-service 消费 atoms.build.request：
       Redis 构建锁 → markBuilding（条件更新）→ SandboxClient 创建沙箱容器
-      → 执行 `ln -s /opt/atoms/node_modules ...; npm run build`（超时 120s kill）
+      → 执行 `ln -s /opt/atoms/node_modules-<vue|react> ...; npm run build`（超时 120s kill）
       → 成功事务：插入 version(seq+1) / build_job=BUILT / project 指针更新 / message=DONE
       → 产物落盘 /data/atoms/preview/{projectId}/{versionId}/
   ─► chat-service 轮询到 BUILT：SSE 推送 version.created，释放互斥锁
@@ -222,9 +227,10 @@ Atoms-Demo/
 
 ### 4.3 结构化输出协议与校验
 
-- **首轮生成**：`{"files":[{"path":"src/App.vue","content":"..."}],"deps":["vue"],"summary":"..."}`
+- **首轮生成**：`{"files":[{"path":"src/App.jsx","content":"..."}],"deps":["react","antd"],"summary":"..."}`（Vue 项目为 `src/App.vue` 与 `deps:["vue","element-plus"]`）
 - **追问修改（增量补丁）**：`{"ops":[{"op":"create|update|delete","path":"...","content":"..."}],"summary":"..."}`
-- `FileTreeValidator`：禁止 `..` / 绝对路径 / 非法扩展名；文件数 ≤60、单文件 ≤128KB、`deps` ⊆ 依赖白名单（`vue`、`vue-router`、`pinia`、`axios`、`element-plus`、`echarts`、`dayjs`）。
+- `FileTreeValidator`：按项目框架（`Framework` 枚举）校验扩展名与依赖；禁止 `..` / 绝对路径 / 非法扩展名；文件数 ≤60、单文件 ≤128KB、`deps` ⊆ 框架依赖白名单（React：`react`、`react-dom`、`react-router-dom`、`antd`、`@ant-design/icons`、`axios`、`echarts`、`dayjs`，允许 `.jsx` 且拒绝 `.vue`；Vue：`vue`、`vue-router`、`pinia`、`axios`、`element-plus`、`echarts`、`dayjs`）。
+- **框架配置**：新建项目默认框架由 Nacos `atoms.default-framework`（默认 `REACT`）决定，`atoms.frameworks.enabled`（默认 `REACT,VUE`）控制可用框架；`atoms-common` 的 `Framework` 枚举是模板、扩展名与依赖白名单的唯一事实源。
 - `PatchApplier`：原子应用 `create/update/delete`，任一操作失败整体回退。
 - `TreeMerge.mergeForBuild`：构建前强制保护 `package.json` / `vite.config.js` 不被模型改写。
 - 上下文预算：总上下文超 60000 字符做摘要/截断，单文件超 20000 字符截断。
@@ -262,8 +268,8 @@ QUEUED --markBuilding--> BUILDING --成功事务--> BUILT（生成 version，seq
 ### 4.7 构建沙箱安全
 
 - builder-service 仅经 `docker-socket-proxy`（只放行 containers/images 相关 API，禁用 exec/network/volumes/system/auth/version/info 等）访问 Docker Engine，**不挂载 `/var/run/docker.sock`**。
-- 一次性构建容器参数：`NetworkMode=none`、`Memory=512m`、`NanoCpus=1`、`PidsLimit=256`、`ReadonlyRootfs=true` + `Tmpfs /tmp 64m`、`User=1000:1000`、`no-new-privileges`、`NODE_OPTIONS=--max-old-space-size=384`、仅挂载 `/data/atoms/build-tmp/{jobId}:/workspace:rw`。
-- 依赖来自镜像只读缓存 `/opt/atoms/node_modules`（白名单依赖预烘焙），构建**无需联网**。
+- 一次性构建容器参数：`NetworkMode=none`、`Memory=1g`、`MemorySwap=1g`、`NanoCpus=1`、`PidsLimit=256`、`ReadonlyRootfs=true` + `Tmpfs /tmp 64m`、`User=1000:1000`、`no-new-privileges`、`NODE_OPTIONS=--max-old-space-size=768`、仅挂载 `/data/atoms/build-tmp/{jobId}:/workspace:rw`。
+- 依赖来自镜像只读缓存 `/opt/atoms/node_modules-vue` 与 `/opt/atoms/node_modules-react`（双框架白名单依赖预烘焙、物理隔离），按项目框架软链为 `/workspace/node_modules`，构建**无需联网**。
 - 超时 120s（`BUILD_TIMEOUT_SECONDS`）由 builder 轮询发现后 kill 容器；无论成败都在 `finally` 中强删容器并清理临时目录；日志清洗 ANSI/PTY 转义后取尾部写入 `build_job.log_text`。
 
 ### 4.8 配额与限流（两层防线）
@@ -321,7 +327,7 @@ sudo chmod 1777 /data/atoms/build-tmp
 # 3) 构建前端产物（Nginx 直接挂载 frontend/dist）
 cd /opt/atoms-demo/frontend && npm install --no-audit --no-fund && npm run build
 
-# 4) 构建沙箱镜像（不在 compose 内，需单独构建一次）
+# 4) 构建沙箱镜像（不在 compose 内，需单独构建一次；烘焙 node_modules-vue 与 node_modules-react 双目录）
 cd /opt/atoms-demo && docker build -t atoms-builder-image:latest sandbox/
 
 # 5) 配置环境变量（.env 不入库，保持 LF 换行）
@@ -331,7 +337,11 @@ sed -i 's/\r$//' .env && vi .env   # 填 MySQL/Redis 密码与真实 LLM_API_KEY
 # 6) 启动中间件并等待 healthy
 docker compose up -d mysql redis kafka nacos docker-socket-proxy && docker compose ps
 
-# 7) 导入 Nacos 配置 atoms-common.yaml（见部署文档 4.3 的 docker cp + curl 命令）
+# 6.5) 存量库迁移（仅已有 mysql-data 卷的环境需要；全新盘由 init.sql 直接建含 framework 列的表）
+docker exec -i atoms-mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" atoms \
+  < /opt/atoms-demo/deploy/mysql/migrations/20261231_add_project_framework.sql
+
+# 7) 导入 Nacos 配置 atoms-common.yaml（见部署文档 4.3 的 docker cp + curl 命令；含 default-framework 与 frameworks.enabled）
 
 # 8) 逐个构建后端服务（不要并发构建，避免 BuildKit cache 锁竞争）
 docker compose build gateway && docker compose build project-service \
@@ -355,11 +365,14 @@ docker compose up -d
 | `CHAT_RATE_ANON_PER_MIN` | 按匿名身份限流（次/分钟） | `5` |
 | `CHAT_RATE_IP_PER_MIN` | 按来源 IP 限流（次/分钟） | `30` |
 
+> 默认生成框架与启用列表不在 `.env` 中，而是在 Nacos `atoms-common.yaml` 配置：`atoms.default-framework`（默认 `REACT`）与 `atoms.frameworks.enabled`（默认 `REACT,VUE`），详见 `doc/部署运行说明.md`。
+
 ### 5.2 访问与使用（浏览器）
 
 访问 `http://<公网IP>/`（80 端口省略）：
 
 1. **Dashboard**：首次自动签发匿名 Token，展示项目列表；新建/重命名/删除项目（新建后停留在列表，点击进入工作台）。
+   - **隐藏调试入口**：控制台不提供框架选择器，默认生成 React 项目；需要创建 Vue 项目时用 `http://<公网IP>/?framework=VUE` 打开 Dashboard（新建弹窗底部回显「调试框架：VUE」），或直接调用 `POST /api/projects` 传 `{"framework":"VUE"}`。
 2. **工作台三栏**：左侧 `ChatPanel` 输入自然语言描述（如"做一个待办事项应用，支持添加、完成、删除和筛选"）并回车；观察流式输出、状态徽标（生成中 → 构建中 → 完成）、版本卡片出现、右侧预览 iframe 自动加载。
 3. **查看代码与日志**：右侧 `代码` tab（Monaco 文件树与源码）、`日志` tab（构建日志）。
 4. **追问修改**：继续发送修改要求，模型输出增量补丁并生成版本 2，预览自动切换到新版本。
@@ -374,7 +387,7 @@ docker compose up -d
 本项目运行时依赖 MySQL/Redis/Kafka/Nacos/Docker（推荐直接使用 Compose 或远端环境），代码侧可独立编译与测试：
 
 ```bash
-# 后端：全模块编译与单元测试（共 44 个测试）
+# 后端：全模块编译与单元测试（共 77 个测试）
 mvn -f backend/pom.xml test
 # 后端：跳过测试打包
 mvn -f backend/pom.xml -DskipTests package
@@ -388,14 +401,14 @@ npm run dev      # http://localhost:5173
 npm run build    # 产出 frontend/dist
 ```
 
-本地单测分布：`atoms-common` 21 个（`ModelFallbackRunnerTest` 5、`FileTreeValidatorTest` 11、`PatchApplierTest` 4、`TreeMergeTest` 1）、`atoms-chat-service` 17 个（`ChatServiceTest` 7、`GenerationLockTest` 5、`QuotaServiceTest` 5）、`atoms-builder-service` 6 个（`RepairServiceTest` 6）。
+本地单测分布：`atoms-common` 38 个（`ModelFallbackRunnerTest` 5、`FileTreeValidatorTest` 15、`FrameworkTest` 4、`PatchApplierTest` 6、`TemplateDriftTest` 2、`TreeMergeTest` 2、`PromptTemplatesTest` 4）、`atoms-chat-service` 17 个（`ChatServiceTest` 7、`GenerationLockTest` 5、`QuotaServiceTest` 5）、`atoms-builder-service` 13 个（`RepairServiceTest` 7、`BuildOrchestratorTest` 4、`SandboxClientTest` 2）、`atoms-project-service` 9 个（`ProjectServiceTest` 7、`ExportServiceTest` 2）。
 
 ### 5.4 接口一览（全部经 Gateway `/api` 前缀）
 
 | 方法与路径 | 服务 | 说明 |
 |---|---|---|
 | `POST /api/anonymous/session` | project | 签发 / 复用匿名 Token（返回 `{token, reused}`） |
-| `GET/POST /api/projects` | project | 项目列表（按 `updated_at` 倒序）/ 创建 |
+| `GET/POST /api/projects` | project | 项目列表（按 `updated_at` 倒序）/ 创建（请求体 `{name?, framework?}`；`framework` 省略取默认 React，非法值 400 `INVALID_FRAMEWORK`，未启用 400 `FRAMEWORK_DISABLED`） |
 | `GET/PUT/DELETE /api/projects/{id}` | project | 项目详情 / 重命名 / 删除（级联清理） |
 | `GET /api/projects/{id}/files` | project | 当前工作文件树 |
 | `GET /api/projects/{id}/messages` | chat | 对话历史（含状态、模型、版本与构建任务关联） |
@@ -445,7 +458,7 @@ docker compose down && docker compose up -d          # 整体重启（数据保�
 6. **LLM 非确定性**：存在模型反复生成不可构建代码、直至修复上限耗尽的情况。
 7. **单节点 Kafka 无副本**：依赖 `build_job` 真源与补偿扫描兜底。
 8. **B1 边界**：生成应用仅白名单依赖且构建无网络，不支持运行时后端/外部 API。
-9. **测试覆盖不均衡**：`project-service`、`gateway` 与前端无自动化测试，靠真实环境验证。
+9. **测试覆盖不均衡**：`gateway`、发布/清理逻辑与前端无自动化测试，`project-service` 现有 `ProjectServiceTest`/`ExportServiceTest` 覆盖，运行行为仍靠真实环境验证。
 10. **模型兼容性**：`kimi-k3.1-pro` 在当前端点不支持"流式 + `json_object`"，位于降级链末位，可按需调整 `LLM_MODELS`。
 
 完整局限与验收记录见 [doc/当前完成程度.md](doc/当前完成程度.md) 第 3、6 节。

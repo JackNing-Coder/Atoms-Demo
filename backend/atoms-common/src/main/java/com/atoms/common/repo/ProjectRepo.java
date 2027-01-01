@@ -16,6 +16,7 @@ public class ProjectRepo {
             rs.getString("id"),
             rs.getString("anon_id"),
             rs.getString("name"),
+            rs.getString("framework"),
             rs.getString("status"),
             rs.getString("current_version_id"),
             rs.getString("preview_version_id"),
@@ -30,9 +31,9 @@ public class ProjectRepo {
     }
 
     public void insert(Project p) {
-        jdbc.update("insert into project(id, anon_id, name, status, current_version_id, preview_version_id, "
-                        + "active_build_job_id, created_at, updated_at) values(?,?,?,?,?,?,?,?,?)",
-                p.id(), p.anonId(), p.name(), p.status(), p.currentVersionId(), p.previewVersionId(),
+        jdbc.update("insert into project(id, anon_id, name, framework, status, current_version_id, preview_version_id, "
+                        + "active_build_job_id, created_at, updated_at) values(?,?,?,?,?,?,?,?,?,?)",
+                p.id(), p.anonId(), p.name(), p.framework(), p.status(), p.currentVersionId(), p.previewVersionId(),
                 p.activeBuildJobId(), DbTime.toTs(p.createdAt()), DbTime.toTs(p.updatedAt()));
     }
 

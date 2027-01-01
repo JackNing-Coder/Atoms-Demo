@@ -6,6 +6,7 @@ public record Project(
         String id,
         String anonId,
         String name,
+        String framework,
         String status,
         String currentVersionId,
         String previewVersionId,

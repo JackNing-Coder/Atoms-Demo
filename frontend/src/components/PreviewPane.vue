@@ -19,7 +19,16 @@
           <span v-if="activeTab === 'preview'" class="muted pp-url mono">{{ previewSrc }}</span>
           <button
             v-if="activeTab === 'preview' && version.artifactAvailable !== false"
-            class="btn btn-sm btn-ghost"
+            class="btn btn-sm btn-ghost pp-copy"
+            type="button"
+            :title="copyState === 'failed' ? '复制失败，请手动选择链接复制' : '复制预览链接'"
+            @click="copyPreviewUrl"
+          >
+            {{ copyLabel }}
+          </button>
+          <button
+            v-if="activeTab === 'preview' && version.artifactAvailable !== false"
+            class="btn btn-sm btn-ghost pp-refresh"
             type="button"
             title="重新加载预览"
             @click="reloadKey++"
@@ -98,9 +107,9 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import CodeView from './CodeView.vue'
-import { BUILD_STATUS_LABELS, previewUrl } from '../utils/format'
+import { BUILD_STATUS_LABELS, copyText, previewUrl } from '../utils/format'
 
 const props = defineProps({
   projectId: { type: String, required: true },
@@ -121,16 +130,39 @@ const tabs = [
 ]
 
 const reloadKey = ref(0)
+const copyState = ref('idle')
+let copyTimer = null
 
 const previewSrc = computed(() => {
   if (!props.version) return ''
   return previewUrl(props.projectId, props.version.id)
 })
 
+const copyLabel = computed(() => {
+  if (copyState.value === 'copied') return '已复制'
+  if (copyState.value === 'failed') return '复制失败'
+  return '复制链接'
+})
+
+async function copyPreviewUrl() {
+  const ok = await copyText(previewSrc.value)
+  copyState.value = ok ? 'copied' : 'failed'
+  if (copyTimer) clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
+    copyState.value = 'idle'
+    copyTimer = null
+  }, 1600)
+}
+
+onBeforeUnmount(() => {
+  if (copyTimer) clearTimeout(copyTimer)
+})
+
 watch(
   () => props.version && props.version.id,
   () => {
     reloadKey.value = 0
+    copyState.value = 'idle'
   }
 )
 
@@ -197,16 +229,24 @@ function logBadgeClass(status) {
 .pp-info {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
+  flex: 1 1 240px;
   min-width: 0;
+}
+
+.pp-info .badge,
+.pp-info .btn {
+  flex-shrink: 0;
 }
 
 .pp-url {
   font-size: 12px;
-  max-width: 340px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.45;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
 .pp-body {
